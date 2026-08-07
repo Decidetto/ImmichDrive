@@ -66,7 +66,9 @@ That's it — browse by date and double-click (or attach) any photo.
 
 ## Requirements
 
-- **Windows 11** (build 22621 or newer) — Drive for Immich relies on the Cloud Files API and modern shell thumbnails.
+- **Windows 10** version 2004 (build 19041) or newer. This fork is tested on Windows 10
+  22H2 (build 19045). Windows 11 remains supported. Drive for Immich relies on the
+  Cloud Files API and shell thumbnail integration.
 - **An Immich server** you can reach (any reasonably recent version), and an **API key** from it.
 
 ## Development
@@ -74,6 +76,9 @@ That's it — browse by date and double-click (or attach) any photo.
 Building from source, the MSIX packaging pipeline, and how the pieces fit together — the resident
 app, the thumbnail shell extension, the Cloud Files provider, and the on-disk index — are
 documented in **[DEVELOPMENT.md](DEVELOPMENT.md)**.
+
+The Windows 10 compatibility delta and automatic upstream-rebase workflow are documented in
+**[WINDOWS10-FORK.md](WINDOWS10-FORK.md)**.
 
 ## License
 

@@ -1,0 +1,133 @@
+name: Sync Windows 10 fork with upstream
+
+on:
+  schedule:
+    - cron: '37 4 * * 2'
+  workflow_dispatch:
+
+concurrency:
+  group: sync-upstream-win10
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Rebase and validate
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      base_sha: ${{ steps.rebase.outputs.base_sha }}
+      changed: ${{ steps.rebase.outputs.changed }}
+    steps:
+      - name: Configure Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - name: Check out Windows 10 branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: win10
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch and rebase onto upstream
+        id: rebase
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream https://github.com/RyanEwen/ImmichDrive.git
+          git fetch --no-tags upstream main
+          if ($LASTEXITCODE -ne 0) { throw 'Fetching upstream/main failed.' }
+
+          $baseSha = (git rev-parse HEAD).Trim()
+          "base_sha=$baseSha" >> $env:GITHUB_OUTPUT
+
+          git rebase upstream/main
+          if ($LASTEXITCODE -ne 0) {
+            git rebase --abort
+            throw 'Rebase conflict. The win10 patch series needs manual attention.'
+          }
+
+          $rebasedSha = (git rev-parse HEAD).Trim()
+          $changed = if ($rebasedSha -eq $baseSha) { 'false' } else { 'true' }
+          "changed=$changed" >> $env:GITHUB_OUTPUT
+
+      - name: Set up .NET 10
+        if: steps.rebase.outputs.changed == 'true'
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build and validate MSIX packaging
+        if: steps.rebase.outputs.changed == 'true'
+        shell: powershell
+        run: .\ImmichDriveMSIX\build-msix.ps1 -NoSign -Platform x64 -Configuration Release
+
+      - name: Verify build left tracked sources unchanged
+        if: steps.rebase.outputs.changed == 'true'
+        shell: pwsh
+        run: git diff --exit-code
+
+      - name: Bundle validated history
+        if: steps.rebase.outputs.changed == 'true'
+        shell: pwsh
+        run: git bundle create validated-win10.bundle HEAD
+
+      - name: Upload validated history
+        if: steps.rebase.outputs.changed == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: validated-win10
+          path: validated-win10.bundle
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Update win10
+    needs: validate
+    if: needs.validate.outputs.changed == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Configure Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - name: Check out current Windows 10 branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: win10
+          fetch-depth: 0
+
+      - name: Download validated history
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: validated-win10
+          path: .validated
+
+      - name: Push only if the branch has not changed
+        shell: pwsh
+        env:
+          EXPECTED_BASE_SHA: ${{ needs.validate.outputs.base_sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch origin win10
+          if ($LASTEXITCODE -ne 0) { throw 'Fetching origin/win10 failed.' }
+
+          $currentSha = (git rev-parse refs/remotes/origin/win10).Trim()
+          if ($currentSha -ne $env:EXPECTED_BASE_SHA) {
+            throw 'origin/win10 changed during validation; refusing to overwrite it.'
+          }
+
+          git fetch .\.validated\validated-win10.bundle HEAD:refs/remotes/validated/win10
+          if ($LASTEXITCODE -ne 0) { throw 'Reading the validated Git bundle failed.' }
+          $validatedSha = (git rev-parse refs/remotes/validated/win10).Trim()
+          $lease = "--force-with-lease=refs/heads/win10:$currentSha"
+          $refspec = "${validatedSha}:refs/heads/win10"
+          git push $lease origin $refspec
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the validated rebase failed.' }
