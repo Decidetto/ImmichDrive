@@ -20,7 +20,7 @@ public static class UpdateService
 {
     private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
 
-    private const string Owner = "RyanEwen";
+    private const string Owner = "Decidetto";
     private const string Repo = "ImmichDrive";
 
     /// <summary>Store product ID for Drive for Immich (the ID in its Store listing URL).</summary>

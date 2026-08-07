@@ -13,7 +13,7 @@ ImmichDrive ships as a single MSIX containing **two components**:
 
 ## Prerequisites
 
-- Windows 11 (build 22621+)
+- Windows 10 version 2004 (build 19041+) or Windows 11
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Windows SDK packaging tools (`makeappx` / `makepri` / `signtool`) — `build-msix.ps1` auto-acquires
   them via the `Microsoft.Windows.SDK.BuildTools` NuGet package if they aren't already installed.
@@ -68,7 +68,7 @@ powershell -File ImmichDriveMSIX/build-msix.ps1 -NoSign     # Store build (unsig
 
 ## Tech stack
 
-- .NET 10, target `net10.0-windows10.0.22000.0`, platforms `x64` and `ARM64`
+- .NET 10, target `net10.0-windows10.0.19041.0`, platforms `x64` and `ARM64`
 - WinUI 3 / Windows App SDK 1.8
 - CommunityToolkit.Mvvm (`[ObservableProperty]`), `System.Text.Json` settings,
   Microsoft.Data.Sqlite index, NLog

@@ -30,7 +30,8 @@ public sealed partial class SettingsWindow : Window
         InitializeComponent();
         instance = this;
 
-        SystemBackdrop = new MicaBackdrop();
+        if (Environment.OSVersion.Version.Build >= 22000)
+            SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
@@ -117,7 +118,6 @@ public sealed partial class SettingsWindow : Window
         "HomePage" => typeof(HomePage),
         "ConnectionPage" => typeof(ConnectionPage),
         "SettingsPage" => typeof(SettingsPage),
-        "PromotedAppsPage" => typeof(TechnicallyReal.Promo.PromotedAppsPage),
         "AboutPage" => typeof(AboutPage),
         _ => null
     };

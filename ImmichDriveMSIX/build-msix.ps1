@@ -44,7 +44,7 @@ $imagesDir   = Join-Path $msixDir  "Images"
 $pfxFile     = Join-Path $msixDir  "ImmichDrive.pfx"
 
 $rid        = if ($Platform -eq "ARM64") { "win-arm64" } else { "win-x64" }
-$tfm        = "net10.0-windows10.0.22000.0"
+$tfm        = "net10.0-windows10.0.19041.0"
 $publishDir    = Join-Path $repoRoot "ImmichDrive\bin\$Platform\$Configuration\$tfm\$rid\publish"
 $thumbPublish  = Join-Path $repoRoot "ImmichDrive.ThumbnailProvider\bin\$Platform\$Configuration\$tfm\$rid\publish"
 $layoutDir  = Join-Path $msixDir  "bin\msix-layout\$Platform"
@@ -115,22 +115,24 @@ if ($NoSign) {
     Write-Host "Skipping signing (Store upload mode)" -ForegroundColor Yellow
 } elseif (-not (Test-Path $pfxFile)) {
     Write-Host "Signing cert not found - generating self-signed dev cert..." -ForegroundColor Yellow
-    $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=ImmichDrive-Dev" `
-        -KeyUsage DigitalSignature -FriendlyName "ImmichDrive Dev" `
+    $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=ImmichDrive-Win10-Dev" `
+        -KeyUsage DigitalSignature -FriendlyName "ImmichDrive Windows 10 Dev" `
         -CertStoreLocation "Cert:\CurrentUser\My" `
         -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
     $pwd = ConvertTo-SecureString -String "ImmichDrive" -Force -AsPlainText
     Export-PfxCertificate -Cert $cert -FilePath $pfxFile -Password $pwd | Out-Null
     Export-Certificate -Cert $cert -FilePath (Join-Path $msixDir "ImmichDrive.cer") | Out-Null
     Write-Host "  Created $pfxFile"
-    Write-Host "  Trust it (admin) before installing the MSIX:" -ForegroundColor Cyan
-    Write-Host "    Import-Certificate -FilePath '$($msixDir)\ImmichDrive.cer' -CertStoreLocation Cert:\LocalMachine\TrustedPeople" -ForegroundColor DarkCyan
+    Write-Host "  Install from an elevated Windows PowerShell session:" -ForegroundColor Cyan
+    Write-Host "    & '$($msixDir)\install-dev.ps1'" -ForegroundColor DarkCyan
 }
 
 # -- Step 1: Publish app (self-contained) -----------------------------------------
 Write-Host "`n=== Publishing ImmichDrive ($Platform $Configuration) ===" -ForegroundColor Cyan
+# Serialize MSBuild during publish. .NET SDK 10.0.302 can otherwise crash in
+# ItemGroupIntrinsicTask while expanding WinUI publish items on this configuration.
 dotnet publish $mainProj -c $Configuration -r $rid -p:Platform=$Platform `
-    --self-contained -p:PublishSingleFile=false -p:WindowsPackageType=MSIX
+    --self-contained -p:PublishSingleFile=false -p:WindowsPackageType=MSIX -m:1
 if ($LASTEXITCODE -ne 0) { Write-Error "dotnet publish (app) failed"; exit 1 }
 
 # -- Step 2: Publish thumbnail extension (COM host) --------------------------------
@@ -138,7 +140,7 @@ if ($LASTEXITCODE -ne 0) { Write-Error "dotnet publish (app) failed"; exit 1 }
 # activates it in a surrogate (a framework-dependent comhost can't find a shared framework
 # inside the package and silently fails to activate -> no thumbnails for online-only files).
 Write-Host "`n=== Publishing ImmichDrive.ThumbnailProvider (COM extension) ===" -ForegroundColor Cyan
-dotnet publish $thumbProj -c $Configuration -r $rid -p:Platform=$Platform --self-contained true
+dotnet publish $thumbProj -c $Configuration -r $rid -p:Platform=$Platform --self-contained true -m:1
 if ($LASTEXITCODE -ne 0) { Write-Error "dotnet publish (extension) failed"; exit 1 }
 
 # -- Step 3: Assemble layout ------------------------------------------------------
@@ -180,8 +182,8 @@ if (-not $NoSign) {
     # Use the dev identity Name for sideload builds so they form a stable package family that updates
     # in place. The real Store Name (from Partner Center) is only used for -NoSign (Store) builds.
     if ($manifestContent -match '<Identity[^>]+Name="([^"]+)"') {
-        $manifestContent = $manifestContent.Replace("Name=`"$($Matches[1])`"", "Name=`"ImmichDrive`"")
-        Write-Host "  Stamped dev Name=ImmichDrive"
+        $manifestContent = $manifestContent.Replace("Name=`"$($Matches[1])`"", "Name=`"ImmichDrive.Win10`"")
+        Write-Host "  Stamped dev Name=ImmichDrive.Win10"
     }
 }
 
@@ -224,5 +226,5 @@ $size = [math]::Round((Get-Item $msixFile).Length / 1MB, 1)
 Write-Host "`n=== SUCCESS ===" -ForegroundColor Green
 Write-Host "  MSIX:     $msixFile ($size MB)"
 Write-Host "  Version:  $msixVersion  Platform: $Platform"
-Write-Host "  Install:  Add-AppxPackage -Path '$msixFile' -ForceUpdateFromAnyVersion"
+Write-Host "  Install:  Run '$msixDir\install-dev.ps1' from elevated Windows PowerShell"
 Write-Host "  Then open ImmichDrive and enter your Immich server URL + API key."

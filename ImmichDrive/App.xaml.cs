@@ -30,7 +30,7 @@ public partial class App : Application
     public static string IconImagePath => Path.Combine(AppContext.BaseDirectory, "Resources", "ImmichDrive.png");
 
     // Single resident instance — a second launch just surfaces settings on the first.
-    private static readonly Mutex Singleton = new(true, "ImmichDrive.Instance");
+    private static readonly Mutex Singleton = new(true, "ImmichDrive.Win10.Instance");
 
     public App() => InitializeComponent();
 

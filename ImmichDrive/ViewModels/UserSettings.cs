@@ -20,8 +20,11 @@ public partial class UserSettings : ObservableObject
     /// <summary>Immich base URL (without the trailing /api).</summary>
     [ObservableProperty] public partial string ServerUrl { get; set; } = "";
 
-    /// <summary>Immich API key (sent as x-api-key). Stored locally in plaintext JSON.</summary>
-    [ObservableProperty] public partial string ApiKey { get; set; } = "";
+    /// <summary>Immich API key (sent as x-api-key). Never serialized directly.</summary>
+    [JsonIgnore, ObservableProperty] public partial string ApiKey { get; set; } = "";
+
+    /// <summary>Per-user DPAPI-protected API key persisted in settings.json.</summary>
+    public string ProtectedApiKey { get; set; } = "";
 
     /// <summary>Whether the drive should be connected/registered.</summary>
     [ObservableProperty] public partial bool Connected { get; set; }
@@ -80,6 +83,7 @@ public partial class UserSettings : ObservableObject
     {
         ServerUrl ??= "";
         ApiKey ??= "";
+        ProtectedApiKey ??= "";
         SyncRootPath ??= "";
         _initializing = false;
     }

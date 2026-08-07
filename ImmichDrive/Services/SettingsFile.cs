@@ -20,7 +20,10 @@ public static class SettingsFile
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
             var root = doc.RootElement;
             string url = root.TryGetProperty("ServerUrl", out var u) ? u.GetString() ?? "" : "";
-            string key = root.TryGetProperty("ApiKey", out var k) ? k.GetString() ?? "" : "";
+            string protectedKey = root.TryGetProperty("ProtectedApiKey", out var p) ? p.GetString() ?? "" : "";
+            string key = protectedKey.Length > 0
+                ? CredentialProtector.Unprotect(protectedKey)
+                : root.TryGetProperty("ApiKey", out var k) ? k.GetString() ?? "" : "";
             if (url.Length == 0 || key.Length == 0) return null;
             return (url, key);
         }

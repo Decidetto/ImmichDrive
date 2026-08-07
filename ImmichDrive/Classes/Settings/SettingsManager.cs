@@ -39,11 +39,23 @@ public static class SettingsManager
             if (File.Exists(filePath))
             {
                 string json = File.ReadAllText(filePath);
+                string legacyApiKey = "";
+                using (var document = JsonDocument.Parse(json))
+                {
+                    if (document.RootElement.TryGetProperty("ApiKey", out var key))
+                        legacyApiKey = key.GetString() ?? "";
+                }
                 var deserialized = JsonSerializer.Deserialize<UserSettings>(json, JsonOptions);
                 if (deserialized != null)
                 {
                     _current = deserialized;
+                    bool migratedLegacyKey = string.IsNullOrEmpty(deserialized.ProtectedApiKey) &&
+                                             legacyApiKey.Length > 0;
+                    _current.ApiKey = migratedLegacyKey
+                        ? legacyApiKey
+                        : CredentialProtector.Unprotect(deserialized.ProtectedApiKey);
                     _current.CompleteInitialization();
+                    if (migratedLegacyKey) SaveSettings(filePath);
                     Logger.Info("Settings restored");
                     return _current;
                 }
@@ -69,8 +81,11 @@ public static class SettingsManager
             if (directory != null && !Directory.Exists(directory))
                 Directory.CreateDirectory(directory);
 
+            _current.ProtectedApiKey = CredentialProtector.Protect(_current.ApiKey);
             string json = JsonSerializer.Serialize(_current, JsonOptions);
-            File.WriteAllText(filePath, json);
+            string temporaryPath = filePath + ".tmp";
+            File.WriteAllText(temporaryPath, json);
+            File.Move(temporaryPath, filePath, true);
         }
         catch (Exception ex)
         {
